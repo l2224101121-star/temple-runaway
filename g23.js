@@ -251,9 +251,9 @@ pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);move(e)}
 pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))move(e)}
 pad.onlostpointercapture=()=>{mx=mz=0;stick.style.transform=''}
 let view=R.domElement,lx,ly
-view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);[lx,ly]=localTouch(e)}
-view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId)){let [sx,sy]=localTouch(e);look(sx-lx,sy-ly,.0056);lx=sx;ly=sy}}
-onkeydown=e=>{keys[e.code]=1;if(e.code==='KeyF'&&!e.repeat)hold('key');if(e.code==='KeyE')primary();if(e.code==='Space')secondary()};onkeyup=e=>{keys[e.code]=0;if(e.code==='KeyF')finish('key')}
+view.onpointerdown=e=>{if(sacred)return secretStart(e);view.setPointerCapture(e.pointerId);[lx,ly]=localTouch(e)}
+view.onpointermove=e=>{if(sacred)return secretMove(e);if(view.hasPointerCapture(e.pointerId)){let [sx,sy]=localTouch(e);look(sx-lx,sy-ly,.0056);lx=sx;ly=sy}}
+onkeydown=e=>{if(sacred)return;keys[e.code]=1;if(e.code==='KeyF'&&!e.repeat)hold('key');if(e.code==='KeyE')primary();if(e.code==='Space')secondary()};onkeyup=e=>{keys[e.code]=0;if(e.code==='KeyF')finish('key')}
 act.onclick=()=>primary();alt.onclick=()=>secondary()
 function dist(a,b){return Math.hypot(x-a,z-b)}
 const mute=document.createElement('button');mute.id='soundToggle';mute.style.cssText='top:5%;right:4%;height:38px;font-size:13px;min-width:74px;padding:0';mute.textContent='开启声音';document.body.append(mute)
@@ -618,7 +618,7 @@ hand.position.set(.167-.155*swipe,-.15+.12*swipe+.003*Math.sin(time*5),-.356-.14
 hand.rotation.set(.28-1.59*swipe,.43,-.1-.29*swipe)
 sticks.visible=count>0;sticks.children.forEach((o,i)=>o.visible=i<count)
 C.rotation.z=Math.sin(since*78)*force*.067;C.rotation.x+=force*.093*Math.cos(since*43);C.position.y+=.04*force*Math.sin(since*90)
-let fov=61-6*force;if(C.fov!==fov){C.fov=fov;C.updateProjectionMatrix()}
+let fov=sacred?72:61-6*force;if(C.fov!==fov){C.fov=fov;C.updateProjectionMatrix()}
 frameKick();mark.style.opacity=Math.max(0,1-since/.62);mark.style.transform='translate(-50%,'+(-30-since*100)+'%) rotate(-12deg) scale('+(1+force*.7)+')'
 if(time>freeze)for(let o of people){
 let pos=o.g.position,t=time-o.at,d=dist(pos.x,pos.z)
@@ -658,7 +658,7 @@ if(p.visible){p.position.copy(smokePos);p.position.x+=Math.sin(j*4+q*5)*q*.46;p.
 for(let j=0;j<mist.length;j++){let m=mist[j],q=(time*.266+j*.079)%1;m.position.set(.36*Math.sin(j*77)+.33*q*Math.sin(6*q+time)+q*q*.56,1.78+q*2.45,-3.6+.22*Math.cos(j*24));m.scale.set(.19+q,.59+q,1);m.material.opacity=.12*(1-q)}
 updateGear();ripples();options();skinControls();tip.style.display=time<notice?'':'none';let label='我的功德 '+karma+'　香 × '+count+(boost>time?'　疾跑':'');if(hud.textContent!==label)hud.textContent=label
 R.shadowMap.needsUpdate=time-lastShadow>.09;if(R.shadowMap.needsUpdate)lastShadow=time
-R.render(S,C);requestAnimationFrame(loop)}
+templeView();R.render(S,C);requestAnimationFrame(loop)}
 time=performance.now()/1000;notice=time+4;let lastShadow=-1;R.shadowMap.autoUpdate=false;tip.textContent="自动瞄准前方 · 轻点近战 · 长按远攻"
 const mist=[],smokeMap=tex(96,96,c=>{let g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#fff');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,96,96)})
 let lastHead=-9,smokePos=new V(),headPuffs=Array.from({length:7},()=>put(S,new T.Sprite(new T.SpriteMaterial({map:smokeMap,transparent:true,depthWrite:false})),0,0,0));let inventory=['香'],weapon='香',drummer=people[1],owned=false
@@ -760,6 +760,76 @@ if(Math.abs(tx)<13.8&&Math.abs(tz)<13.8&&Math.hypot(tx,tz+10)>4.55&&!(Math.abs(t
 return [dx,dz,3.64+Math.sin(t*8+o.phase)*.6]
 a+=pi/3;o.panicAngle=a}
 return [-pos.x,-pos.z,1.8]}
+
+let sacred=true,offerings=0,offeredAt=-10,prayerAt=-10,pressSecret=null,enterAt=-10
+let ritual=document.createElement('section')
+ritual.id='ritual'
+ritual.innerHTML='<header><i>禮</i>我的功德</header><output id="dedication" aria-live="polite"></output><nav><button id="offer">上香</button><button id="salute">礼拜</button></nav>'
+document.body.append(ritual)
+let sheet=document.createElement('style')
+sheet.textContent=`
+#ritual{position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(#210f0755,transparent 24%,transparent 61%,#251008b0),radial-gradient(ellipse at center,transparent 50%,#20130652);font-family:"Songti SC","Noto Serif SC",serif}
+#ritual header{position:absolute;left:var(--rx);top:6%;color:#fff1c9;font-size:clamp(16px,calc(23*var(--u)),27px);letter-spacing:.16em;text-shadow:0 2px 6px #34200d;display:flex;align-items:center;gap:.5em}
+#ritual i{font-style:normal;color:#ffedd0;font-weight:400;letter-spacing:0;font-size:.83em;text-align:center;background:#902d1a;padding:.11em .2em;border-radius:3px;border:1px solid #f2c896;box-shadow:inset 0 0 0 2px #8c2116,0 2px 5px #45210c75}
+#ritual nav{position:absolute;display:flex;left:50%;bottom:max(5%,env(safe-area-inset-bottom));transform:translateX(-50%);gap:clamp(15px,calc(var(--u)*35),48px)}
+#ritual nav button{pointer-events:auto;position:static;min-width:0;width:clamp(104px,calc(var(--u)*131),166px);height:clamp(41px,calc(var(--u)*49),58px);padding:0 0 0 .4em;font:700 clamp(16px,calc(var(--u)*19),23px) "Songti SC","Noto Serif SC",serif;letter-spacing:.4em;color:#ffebbf;background:#35160dd9;border:1px solid #f8d29c;box-shadow:inset 0 0 0 3px #471f1347,inset 0 0 0 4px #c598644d,0 4px 12px #220d074a;border-radius:7px}
+#ritual nav #offer{color:#472014;background:linear-gradient(160deg,#fff1c8,#e6ac64);border-color:#ffefbe}
+#ritual output{position:absolute;top:64%;left:50%;transform:translateX(-50%);font:700 16px "Songti SC",serif;text-shadow:0 1px 5px #371809;color:#fff5ce;letter-spacing:.22em;transition:opacity .38s;white-space:nowrap}
+body.praying #soundToggle{background:#301a1182;border-color:#ffe3af80;color:#fff1ce}
+body:not(.praying) #ritual{display:none}
+canvas{-webkit-touch-callout:none}
+`
+document.head.append(sheet)
+const trio=group(S,0,1.32,-3.18)
+for(let j=-1;j<=1;j++){
+ let stick=incense(trio,j*.072,0,0);stick.rotation.z=-j*.067;stick.scale.set(1.62,1.56,1.62)
+ stick.children[1].material=fire
+ let firefly=new T.Sprite(new T.SpriteMaterial({map:smokeMap,color:0xff8c34,transparent:true,opacity:.84,blending:T.AdditiveBlending,depthWrite:false}))
+ stick.add(firefly);firefly.position.y=.51;firefly.scale.setScalar(.105)}
+const note=ritual.querySelector('output')
+function meditate(type){
+if(!sacred||time-Math.max(prayerAt,offeredAt)<1.44)return
+audioStart()
+if(type==='incense'){offerings++;offeredAt=time;karma+=10;note.textContent='敬献清香　愿得平安';gong(396,.055)}
+else{prayerAt=time;karma++;note.textContent='静心礼佛　福慧长养';gong(293,.061)}
+}
+ritual.querySelector('#offer').onclick=()=>meditate('incense')
+ritual.querySelector('#salute').onclick=()=>meditate('salute')
+function cancelSecret(){if(pressSecret)clearTimeout(pressSecret.timer);pressSecret=null}
+function secretStart(e){
+if(!offerings||pressSecret||e.button!==0)return
+let [px,py]=localTouch(e)
+if(Math.abs(px-screenW*.5)>.25*screenH||py>screenH*.76||py<screenH*.025)return
+view.setPointerCapture(e.pointerId)
+pressSecret={id:e.pointerId,px,py,timer:setTimeout(()=>{
+ if(!sacred||document.hidden)return
+ sacred=false;enterAt=time;keys={};lx=pressSecret.px;ly=pressSecret.py;document.body.classList.remove('praying')
+ cancelSecret();say('自动瞄准前方 · 轻点近战 · 长按远攻');gong(587,.067)
+},2000)}
+}
+function secretMove(e){
+if(pressSecret?.id!==e.pointerId)return
+let [px,py]=localTouch(e)
+if(Math.hypot(px-pressSecret.px,py-pressSecret.py)>27)cancelSecret()}
+view.addEventListener('contextmenu',e=>e.preventDefault())
+for(let k of ['pointercancel','pointerup','lostpointercapture'])view.addEventListener(k,e=>{if(pressSecret?.id===e.pointerId)cancelSecret()})
+window.addEventListener('blur',cancelSecret)
+window.addEventListener('resize',cancelSecret);window.addEventListener('pageshow',e=>{if(e.persisted&&!sacred)location.reload()})
+document.addEventListener('visibilitychange',cancelSecret)
+function templeView(){
+hand.visible=!sacred
+trio.visible=offerings>0
+if(!sacred)return
+let a=T.MathUtils.clamp((time-offeredAt)/1.41,0,1),b=T.MathUtils.clamp((time-prayerAt)/1.85,0,1)
+let lower=Math.sin(b*pi)**2,reach=Math.sin(a*pi)**2
+let forward=T.MathUtils.smoothstep(a,.27,.96)
+let raise=T.MathUtils.smoothstep(a,0,.38)
+trio.position.set(0,.48+1.65*raise-.83*T.MathUtils.smoothstep(a,.64,1),-.95-2.27*forward)
+C.position.set(0,1.75-.47*lower+.06*reach,-.22-.17*reach)
+C.rotation.set(.344-.58*lower-.12*reach,0,0,'YXZ')
+if(C.fov!==72){C.fov=72;C.updateProjectionMatrix()}
+note.style.opacity=time-Math.max(offeredAt,prayerAt)<.65||time-Math.max(offeredAt,prayerAt)>2.45?'0':'1'
+}
 
 const controlSkin=document.createElement('style')
 controlSkin.textContent=`
