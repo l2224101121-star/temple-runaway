@@ -3,7 +3,26 @@ async function play(){
 const T=THREE,S=new T.Scene,C=new T.PerspectiveCamera(69,innerWidth/innerHeight,.032,95),R=new T.WebGLRenderer({antialias:true}),pi=Math.PI
 document.body.append(R.domElement);S.add(C);const geoCache={};function geo(key,make){return geoCache[key]??=make()}
 S.background=new T.Color(0xbdd3dc);S.fog=new T.FogExp2(0xffebcf,.014)
-function resize(){C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix();R.setPixelRatio(Math.min(devicePixelRatio,1.6));R.setSize(innerWidth,innerHeight)}
+let rotated=false,screenW=0,screenH=0
+function resize(){
+rotated=innerHeight>innerWidth
+screenW=Math.max(innerWidth,innerHeight)
+screenH=Math.min(innerWidth,innerHeight)
+let style=document.body.style
+style.width=screenW+'px';style.height=screenH+'px'
+style.transform=rotated?'translate3d('+screenH+'px,0,0) rotate(90deg)':'translateZ(0)'
+style.setProperty('--u',T.MathUtils.clamp(screenH/402,.74,1.19)+'px')
+style.setProperty('--base',Math.max(17,screenH*.074)+'px')
+style.setProperty('--rx',Math.max(32,screenW*.061)+'px')
+C.aspect=screenW/screenH;C.updateProjectionMatrix()
+R.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2080000/(screenW*screenH))))
+R.setSize(screenW,screenH)
+}
+function localTouch(e){return rotated?[e.clientY,innerWidth-e.clientX]:[e.clientX,e.clientY]}
+function look(dx,dy,gain){
+let k=T.MathUtils.clamp(412/screenH,.66,1.25)*gain
+yaw-=dx*k;pitch=T.MathUtils.clamp(pitch-dy*k*.8,-1.49,1.4)}
+
 onresize=resize;resize()
 const sky=new T.HemisphereLight(0xfff4e8,0xc7ab9d,.91),sun=new T.DirectionalLight(0xffe2ad,3.36)
 S.add(sky,sun);sun.position.set(-12,16,7)
@@ -221,19 +240,23 @@ let grip=new T.Mesh(gripGeo,new T.MeshStandardMaterial({map:source.material.map,
 hand.add(grip)
 
 let sticks=group(hand,-.024,.02,-.006);sticks.scale.setScalar(.38);sticks.rotation.z=.075;sticks.rotation.x=-.215;for(let i=-1;i<=1;i++){let st=incense(sticks,i*.033,0,0);st.rotation.z=-.026*i;st.children[1].material=new T.MeshBasicMaterial({color:0xff6726})}
-let x=0,z=12.55,yaw=0,pitch=.132,v=0,h=0,mx=0,mz=0,keys={},roof=false,count=3,karma=0,time=0,boost=0,notice=4,bow=0,primary,secondary
+let x=0,z=12.55,yaw=0,pitch=.077,v=0,h=0,mx=0,mz=0,keys={},roof=false,count=3,karma=0,time=0,boost=0,notice=4,bow=0,primary,secondary
 function say(s){tip.textContent=s;notice=time+2}
-function move(e){let r=pad.getBoundingClientRect(),a=e.clientX-r.left-r.width/2,b=e.clientY-r.top-r.height/2,d=Math.max(r.width*.396,Math.hypot(a,b));mx=a/d;mz=b/d;stick.style.transform='translate('+mx*r.width*.34+'px,'+mz*r.height*.34+'px)'}
+function move(e){
+let r=pad.getBoundingClientRect(),a=e.clientX-r.left-r.width/2,b=e.clientY-r.top-r.height/2
+if(rotated)[a,b]=[b,-a]
+let limit=r.width*.39,d=Math.max(limit,Math.hypot(a,b))
+mx=a/d;mz=b/d;stick.style.transform='translate('+mx*r.width*.34+'px,'+mz*r.height*.34+'px)'}
 pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);move(e)}
 pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))move(e)}
 pad.onlostpointercapture=()=>{mx=mz=0;stick.style.transform=''}
 let view=R.domElement,lx,ly
-view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);lx=e.clientX;ly=e.clientY}
-view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId)){yaw-=(e.clientX-lx)*.006;pitch=T.MathUtils.clamp(pitch-(e.clientY-ly)*.005,-1.49,1.4);lx=e.clientX;ly=e.clientY}}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);[lx,ly]=localTouch(e)}
+view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId)){let [sx,sy]=localTouch(e);look(sx-lx,sy-ly,.0056);lx=sx;ly=sy}}
 onkeydown=e=>{keys[e.code]=1;if(e.code==='KeyF'&&!e.repeat)hold('key');if(e.code==='KeyE')primary();if(e.code==='Space')secondary()};onkeyup=e=>{keys[e.code]=0;if(e.code==='KeyF')finish('key')}
 act.onclick=()=>primary();alt.onclick=()=>secondary()
 function dist(a,b){return Math.hypot(x-a,z-b)}
-const mute=document.createElement('button');mute.style.cssText='top:5%;right:4%;height:38px;font-size:13px;min-width:74px;padding:0';mute.textContent='开启声音';document.body.append(mute)
+const mute=document.createElement('button');mute.id='soundToggle';mute.style.cssText='top:5%;right:4%;height:38px;font-size:13px;min-width:74px;padding:0';mute.textContent='开启声音';document.body.append(mute)
 let startBeat=0,ac,out,quiet=false,beat=0,stamp=0,delayBus
 let donkey,words=0,lastCry=0
 function decode(){ac.decodeAudioData(Uint8Array.from(atob(assets.bray),v=>v.charCodeAt(0)).buffer).then(b=>{donkey=b;assets.bray=null}).catch(()=>{})}
@@ -308,6 +331,44 @@ let diff=Math.abs(Math.atan2(o.root.position.y+.37-C.position.y,d)-pitch)
 if(aim&&diff>1.08)continue
 list.push([d-dot*.95+diff*.44,o])}
 return list.sort((a,b)=>a[0]-b[0])[0]?.[1]}
+// Find a person in the forward fan without rotating the camera.
+function acquire(reach,close=false){
+const start=C.position,forward=new V(-Math.sin(yaw),0,-Math.cos(yaw))
+const candidates=[]
+for(let o of people){
+ let delta=o.g.position.clone().sub(start);delta.y=0
+ let d=delta.length(),facing=delta.dot(forward)/(d||1)
+ if(facing<(close?.27:.52)||d>reach+.44)continue
+ let body=point(o.bones.Spine_1),rise=body.y-start.y,distance=body.distanceTo(start)
+ if(distance>reach+.34)continue
+ let angle=Math.abs(Math.atan2(rise,d)-pitch)
+ if(angle>(close?1.53:1.23))continue
+ let obstacle=T.MathUtils.clamp(((-start.x)*delta.x+(-10-start.z)*delta.z)/(d*d||1),0,1)
+ if(!roof&&Math.hypot(start.x+delta.x*obstacle,start.z+10+delta.z*obstacle)<3.8)continue
+ let cost=d*(close?.87:.47)+(1-facing)*(close?2.75:7.3)+angle*.63
+ candidates.push({o,body,distance,cost})
+}
+candidates.sort((a,b)=>a.cost-b.cost)
+let dir=C.getWorldDirection(new V())
+if(!candidates.length)return {dir}
+let best=candidates[0],direct=examine(start,dir,reach)
+if(direct&&candidates.some(t=>t.o===direct.o)&&direct.distance<best.distance+1.6)return {dir,hit:direct,lock:direct.o,part:direct.zone==='头'?'Head':'Spine_1'}
+for(let {o,body} of candidates){
+ for(let part of ['Spine_1','Chest','Hips']){
+  let at=part==='Spine_1'?body:point(o.bones[part])
+  let direction=at.sub(start).normalize(),hit=examine(start,direction,reach+.33)
+  if(hit&&candidates.some(t=>t.o===hit.o))return {dir:direction,hit,lock:hit.o,part}
+ }
+}
+return {dir}
+}
+function guidedDirection(shot,from,dir){
+if(!shot.lock)return dir
+let delta=point(shot.lock.bones[shot.part]).sub(from)
+if(delta.dot(dir)<=0){shot.lock=null;return dir}
+return delta.normalize()
+}
+
 let bag=[],shots=[],sparks=[],controls=[]
 function extra(id,label,bottom,right,action){
 let k=document.createElement('button');k.id=id;k.textContent=label;k.style.cssText='bottom:calc(max(5%,24px) + '+bottom+'px);right:calc(5% + '+right+'px);background:#6b241ce8;min-width:74px;height:45px;font-size:15px'
@@ -355,7 +416,7 @@ if(navigator.vibrate)navigator.vibrate(big?[58,29,63]:[32,18,26])}
 function frameKick(){
 let d=time-bangAt,l=time-landAt,big=heavyBang,power=big?1.25:.91
 if(d>=.53&&l>=.32){if(activeFX){brush.clearRect(0,0,fx.width,fx.height);activeFX=false}return}
-let scale=Math.min(devicePixelRatio,1.6),w=innerWidth,h=innerHeight,m=Math.min(w,h)
+let scale=Math.min(devicePixelRatio,1.6),w=screenW,h=screenH,m=Math.min(w,h)
 if(fx.width!==Math.floor(w*scale)||fx.height!==Math.floor(h*scale)){fx.width=w*scale;fx.height=h*scale}
 brush.setTransform(scale,0,0,scale,0,0);brush.clearRect(0,0,w,h);activeFX=true
 if(!calm){
@@ -404,19 +465,19 @@ speak(o,head?'我看见星星了！':heavy?'啊啊啊！':zone==='腿'?'我的�
 function strike(heavy=false){
 if(time-punch<.33)return
 punch=time;tone(490,.15,.16,'triangle',64)
-let dir=C.getWorldDirection(new V()),test=examine(C.position,dir,heavy?2.65:2.21)
+let {dir,hit:test}=acquire(heavy?3.85:3.4,true)
 if(test){impact(test,dir,heavy||weapon==='木槌');if(!heavy&&weapon==='木槌'){yell();tone(547,.32,.15,'sine',202)}}
-else if(heavy)say('靠近一点，用画面中心对准人')
+else if(heavy)say('靠近前方的人再出手')
 }
 function throwFruit(){
 if(!bag.length)return
 let f=bag.pop(),m=f.clone();m.visible=true;m.scale.setScalar(.117);S.add(m)
-let dir=C.getWorldDirection(new V());m.position.copy(C.position).addScaledVector(dir,.25)
-let vel=dir.multiplyScalar(23);vel.y+=.77;shots.push({m,vel});tone(510,.11,.28,'triangle',76);punch=time}
+let {dir,lock,part}=acquire(27);m.position.copy(C.position).addScaledVector(dir,.25)
+let vel=dir.multiplyScalar(23);if(!lock)vel.y+=.77;shots.push({m,vel,lock,part});tone(510,.11,.28,'triangle',76);punch=time}
 function projectiles(dt){
 throwBtn.style.display=bag.length?'':'none';if(throwBtn.textContent!=='砸 ×'+bag.length)throwBtn.textContent='砸 ×'+bag.length
 for(let j=shots.length-1;j>=0;j--){
-let {m,vel}=shots[j];vel.y-=8*dt;let dir=vel.clone().normalize(),hit=examine(m.position,dir,vel.length()*dt+.06,true)
+let shot=shots[j],{m,vel}=shot;if(!shot.lock)vel.y-=8*dt;let dir=guidedDirection(shot,m.position,vel.clone().normalize());if(shot.lock)vel.copy(dir).multiplyScalar(23);let hit=examine(m.position,dir,vel.length()*dt+.06,true)
 if(hit||m.position.y<.13||m.position.length()>27){
 if(hit)impact(hit,dir,true,true);else burst(m.position,red)
 S.remove(m);shots.splice(j,1)}else m.position.addScaledVector(vel,dt)}
@@ -441,12 +502,12 @@ if(weapon==="木鱼"){pulse();return}
 fireBolt(Math.min(1,(ms-windup)/(fullAt-windup)))
 }
 poke.oncontextmenu=e=>e.preventDefault()
-poke.onpointerdown=e=>{e.preventDefault();if(held||e.button!==0)return;poke.setPointerCapture(e.pointerId);hold(e.pointerId,e.clientX,e.clientY)}
+poke.onpointerdown=e=>{e.preventDefault();if(held||e.button!==0)return;poke.setPointerCapture(e.pointerId);hold(e.pointerId,...localTouch(e))}
 poke.onpointermove=e=>{
 if(held?.id!==e.pointerId)return
-if(performance.now()-held.start>140){
-yaw-=(e.clientX-held.x)*.004;pitch=T.MathUtils.clamp(pitch-(e.clientY-held.y)*.004,-1.49,1.4)}
-held.x=e.clientX;held.y=e.clientY}
+let [sx,sy]=localTouch(e)
+if(performance.now()-held.start>140)look(sx-held.x,sy-held.y,.0036)
+held.x=sx;held.y=sy}
 poke.onpointerup=e=>finish(e.pointerId)
 poke.onpointercancel=poke.onlostpointercapture=e=>finish(e.pointerId,true)
 function resetCharge(){if(held)finish(held.id,true)}
@@ -468,21 +529,21 @@ return weapon==='木鱼'?'震波':ready?'发射':'蓄力'
 }
 function fireBolt(q){
 punch=time
-const dir=C.getWorldDirection(new V()),start=C.position.clone(),m=group(S,0,0,0),col=weapon==='蜡烛'?0xff5920:weapon==='木槌'?0x61dfff:0xffbe32
+const {dir,lock,part}=acquire(14+q*18),start=C.position.clone(),m=group(S,0,0,0),col=weapon==='蜡烛'?0xff5920:weapon==='木槌'?0x61dfff:0xffbe32
 m.position.copy(start);m.quaternion.setFromUnitVectors(new V(0,0,1),dir)
 let core=new T.MeshBasicMaterial({color:0xfffbe3}),halo=new T.SpriteMaterial({color:col,map:smokeMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
 let s=.063+q*.055
 put(m,new T.Mesh(ball,core),0,0,0).scale.set(s,s,s*1.8)
 for(let j=0;j<10;j++){let a=put(m,new T.Sprite(halo),0,0,-j*.117);a.scale.setScalar(s*(7-j*.6))}
-let offset=new V(.092,-.075,0).applyQuaternion(C.quaternion)
-volleys.push({dir,start,m,offset,q,range:14+q*18,d:0,core,halo,kind:weapon})
+let offset=new V(.156,-.065,0).applyQuaternion(C.quaternion)
+volleys.push({dir,lock,part,from:start,m,offset,q,range:14+q*18,d:0,core,halo,kind:weapon})
 tone(720+q*630,.17,.32,'triangle',87);tone(185,.25,.24,'sine',39)
 }
 function updateBolts(dt){
 for(let i=volleys.length-1;i>=0;i--){
-let b=volleys[i],step=Math.min(b.range-b.d,dt*(23+b.q*10)),from=b.start.clone().addScaledVector(b.dir,b.d),test=examine(from,b.dir,step+.004)
+let b=volleys[i],step=Math.min(b.range-b.d,dt*(23+b.q*10)),from=b.from;b.dir=guidedDirection(b,from,b.dir);b.m.quaternion.setFromUnitVectors(new V(0,0,1),b.dir);let test=examine(from,b.dir,step+.014)
 b.d+=step
-let next=b.start.clone().addScaledVector(b.dir,b.d)
+let next=b.from.addScaledVector(b.dir,step)
 b.m.position.copy(next).addScaledVector(b.offset,Math.max(0,1-b.d/3.6))
 if(test||b.d>=b.range-.001||next.y<.04||Math.abs(next.z)>15.4||Math.abs(next.x)>15.4||(next.y<4.5&&Math.hypot(next.x,next.z+10)<3.95)){
 if(test){
@@ -505,7 +566,7 @@ if(!stolenFish&&dist(block.position.x,block.position.z)<2.14){b='抢木鱼';seco
 }
 else if(roof){b='下佛头';secondary=()=>{roof=false;x=0;z=-5.35;pitch=0;yaw=pi}}
 else if(dist(0,-10)<5.6){a='骑上佛头';primary=()=>{alertCrowd(null,'roof');roof=true;x=0;z=-8.87;yaw=pi;pitch=-.87;gong(230);say('众生还在拜，只有你在上面')}}
-else if(f){b='偷走';secondary=()=>{f.visible=false;bag.push(f);alertCrowd(null,'food');karma-=2;tone(320,.16,.27,'sine',890);say('已拿供果 · 瞄准后按砸人')};a='偷吃祭品';primary=()=>{f.visible=false;boost=time+6;karma-=3;alertCrowd(null,'food');tone(874,.17,.13,'triangle',94);tone(780,.11,.17,'triangle',182,.14);say('偷吃成功！疾跑 6 秒')}}
+else if(f){b='偷走';secondary=()=>{f.visible=false;bag.push(f);alertCrowd(null,'food');karma-=2;tone(320,.16,.27,'sine',890);say('已拿供果 · 按砸人自动投掷')};a='偷吃祭品';primary=()=>{f.visible=false;boost=time+6;karma-=3;alertCrowd(null,'food');tone(874,.17,.13,'triangle',94);tone(780,.11,.17,'triangle',182,.14);say('偷吃成功！疾跑 6 秒')}}
 else if(dist(0,-3.6)<2.25){a=count?'上香':'取香';primary=()=>{if(count){count--;karma+=10;incense(pot,rand()-.5,1.34,rand()-.5);gong(587);say('功德 +10')}else count=3}}
 else if(p){
 if(p.st.visible){b='抢香';secondary=()=>{p.st.visible=false;p.lost=true;count++;punch=time;alertCrowd(p,'steal');say('香 +1，失主追来了！')}}
@@ -521,11 +582,11 @@ v-=13*dt;h=Math.max(0,h+v*dt);if(!h)v=0
 let dip=Math.sin(Math.max(0,bow-time)*pi/.85)
 C.position.set(x,(roof?13.36:1.59)+h-dip*.62,z);C.rotation.set(pitch-dip*.94,yaw,0,'YXZ')
 let since=time-hit,force=Math.max(0,1-since/.34)**2,swipe=Math.max(0,1-Math.abs((time-punch-.107)/.23));if(time-punch<.107)swipe=(time-punch)/.107
-hand.position.set(.104-.086*swipe,-.147+.121*swipe+.003*Math.sin(time*5),-.356-.14*swipe)
+hand.position.set(.167-.155*swipe,-.15+.12*swipe+.003*Math.sin(time*5),-.356-.14*swipe)
 hand.rotation.set(.28-1.59*swipe,.43,-.1-.29*swipe)
 sticks.visible=count>0;sticks.children.forEach((o,i)=>o.visible=i<count)
 C.rotation.z=Math.sin(since*78)*force*.067;C.rotation.x+=force*.093*Math.cos(since*43);C.position.y+=.04*force*Math.sin(since*90)
-let fov=69-6*force;if(C.fov!==fov){C.fov=fov;C.updateProjectionMatrix()}
+let fov=61-6*force;if(C.fov!==fov){C.fov=fov;C.updateProjectionMatrix()}
 frameKick();mark.style.opacity=Math.max(0,1-since/.62);mark.style.transform='translate(-50%,'+(-30-since*100)+'%) rotate(-12deg) scale('+(1+force*.7)+')'
 if(time>freeze)for(let o of people){
 let pos=o.g.position,t=time-o.at,d=dist(pos.x,pos.z)
@@ -563,10 +624,10 @@ for(let j=0;j<headPuffs.length;j++){
 let p=headPuffs[j],a=(time-lastHead)/1.1,q=a-j*.087;p.visible=q>=0&&q<1
 if(p.visible){p.position.copy(smokePos);p.position.x+=Math.sin(j*4+q*5)*q*.46;p.position.y+=q*1.3;p.scale.setScalar(.21+q*.78);p.material.opacity=.45*(1-q)}}
 for(let j=0;j<mist.length;j++){let m=mist[j],q=(time*.266+j*.079)%1;m.position.set(.36*Math.sin(j*77)+.33*q*Math.sin(6*q+time)+q*q*.56,1.78+q*2.45,-3.6+.22*Math.cos(j*24));m.scale.set(.19+q,.59+q,1);m.material.opacity=.12*(1-q)}
-updateGear();ripples();options();skinControls();tip.style.display=time<notice?'':'none';let label='功德 '+karma+'　香 × '+count+(boost>time?'　疾跑':'');if(hud.textContent!==label)hud.textContent=label
+updateGear();ripples();options();skinControls();tip.style.display=time<notice?'':'none';let label='我的功德 '+karma+'　香 × '+count+(boost>time?'　疾跑':'');if(hud.textContent!==label)hud.textContent=label
 R.shadowMap.needsUpdate=time-lastShadow>.09;if(R.shadowMap.needsUpdate)lastShadow=time
 R.render(S,C);requestAnimationFrame(loop)}
-time=performance.now()/1000;notice=time+4;let lastShadow=-1;R.shadowMap.autoUpdate=false;tip.textContent="轻点近战 · 长按蓄力 · 松手发射"
+time=performance.now()/1000;notice=time+4;let lastShadow=-1;R.shadowMap.autoUpdate=false;tip.textContent="自动瞄准前方 · 轻点近战 · 长按远攻"
 const mist=[],smokeMap=tex(96,96,c=>{let g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#fff');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,96,96)})
 let lastHead=-9,smokePos=new V(),headPuffs=Array.from({length:7},()=>put(S,new T.Sprite(new T.SpriteMaterial({map:smokeMap,transparent:true,depthWrite:false})),0,0,0));let inventory=['香'],weapon='香',drummer=people[1],owned=false
 drummer.drums=true;drummer.st.visible=false
@@ -689,7 +750,7 @@ body #poke.skill.full{--inner:#ffbf31;--tone:#cb4700;box-shadow:0 0 27px #ffea6c
 body button.skill:active,body #poke.skill:active{transform:scale(.93);filter:brightness(1.18)}
 @media(max-height:510px){:root{--u:.85px;--base:6vh;--rx:5vw}#tip{top:19%}}
 `
-document.head.append(controlSkin)
+controlSkin.textContent+='html{height:100%;overflow:hidden;background:#180f0c;overscroll-behavior:none}\nbody{position:fixed;top:0;left:0;transform-origin:0 0;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none}\nbody #hud{top:4%;left:var(--rx);transform:none;padding:7px 14px;font-size:13px}\nbody #tip{top:4%;max-width:49%;white-space:normal;text-align:center;padding:8px 14px;font-size:12px}\nbody #pad{bottom:var(--base);left:var(--rx)}\nbody #soundToggle{top:4%!important;right:var(--rx)!important;height:34px!important}\n@media(orientation:landscape){\nbody #pad,body #hud{left:max(var(--rx),calc(env(safe-area-inset-left) + 10px))}\nbody #soundToggle{right:max(var(--rx),calc(env(safe-area-inset-right) + 10px))!important}\nbody{--rx:max(6.1vw,calc(env(safe-area-inset-right) + 10px))!important;--base:max(7.4vh,calc(env(safe-area-inset-bottom) + 7px))!important}\n}\n@media(orientation:portrait){\nbody{--rx:max(6.1vh,calc(env(safe-area-inset-bottom) + 9px))!important}\nbody #hud,body #pad{left:max(6.1vh,calc(env(safe-area-inset-top) + 10px))}\n}\n';document.head.append(controlSkin)
 const motifs={
 attack:'M5 26 25 6M17 5l8 1-1 8M4 20 13 29M12 4l-1 7M3 11l6 2M23 22l5 3M20 25l1 4',
 smash:'M3 24 13 14 9 10 27 4 21 21 17 17 8 26M4 15l4-4M17 28l4-4M16 4l-2 2',
