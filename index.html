@@ -9,7 +9,7 @@ body{font:600 14px system-ui}#hud,#tip,button{background:#171611bd;backdrop-filt
 const parts=["g00.js", "g01.js", "g02.js", "g03.js", "g04.js", "g05.js", "g06.js", "g07.js", "g08.js", "g09.js", "g10.js", "g11.js", "g12.js", "g13.js", "g14.js", "g15.js", "g16.js", "g17.js", "g18.js", "g19.js", "g20.js", "g21.js", "g22.js", "g23.js"],code=[];let at=0,done=0
 async function load(){
 while(at<parts.length){let i=at++
-for(let t=0;t<3;t++){try{let r=await fetch(parts[i]+'?v=1');if(!r.ok)throw Error(r.status);code[i]=await r.text();break}catch(e){if(t===2)throw e;await new Promise(resolve=>setTimeout(resolve,650))}}
+for(let t=0;t<3;t++){try{let r=await fetch(parts[i]+'?v=2');if(!r.ok)throw Error(r.status);code[i]=await r.text();break}catch(e){if(t===2)throw e;await new Promise(resolve=>setTimeout(resolve,650))}}
 bar.value=Math.round(96*++done/parts.length);percent.textContent='正在加载禅院  '+bar.value+'%'}}
 function failed(){percent.textContent='未能加载完整游戏，请用浏览器重试';retry.style.display='block'}
 Promise.all(Array.from({length:5},()=>load())).then(()=>{percent.textContent='正在布置禅院…';let tag=document.createElement('script');tag.textContent=code.join('');code.length=0;document.body.append(tag);tag.remove();let tries=0,tm=setInterval(()=>{if(hud.innerText.length){clearInterval(tm);loading.remove()}else if(++tries>240){clearInterval(tm);failed()}},100)}).catch(failed)

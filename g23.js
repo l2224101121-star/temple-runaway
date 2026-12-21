@@ -172,13 +172,13 @@ let b=o.bones,fly=o.fly,age=time-o.at,trip=attack&&o.zone==='腿'?Math.max(0,1-a
 let lean=(o.old?.16:0)+prayer*(o.child?.83:.99)+(attack?.21:0)+trip*.62-shock*.29
 let flight=fly&&age<1.65,fall=flight?Math.min(1,age/.94):0,recover=flight?T.MathUtils.clamp((age-.99)/.65,0,1):1
 let panic=attack&&o.why!=='steal'&&!flight;if(panic){lean=-.07+.14*Math.sin(age*13);walk=Math.sin(age*16+o.phase)}
-let spin=flight?(fall*1.5*pi+recover*.5*pi):0
-let elev=flight?4*fall*(1-fall)*fly.height:0
+let spin=flight?(fall*(o.why==="wave"?1.5:3.5)*pi+recover*.5*pi):0
+let elev=flight?4*fall*(1-fall)*fly.height:0;if(flight&&age>.94&&o.why!=='wave')elev+=.37*Math.max(0,Math.sin((age-.94)*10))
 if(flight){up=1;lean=.14;walk=0}
 let pivot=.93
 o.root.position.y= mix(.54,.93,up)+elev-(flight?.65*fall*(1-recover):0)+.027*Math.abs(walk)-trip*.12
 o.root.rotation.x=spin;o.root.rotation.z=flight?Math.sin(fall*pi)*.58:0
-if(panic){o.root.rotation.z=.19*Math.sin(age*11+o.phase);o.root.position.y+=.11*Math.abs(walk)}
+if(panic){o.root.rotation.z=.19*Math.sin(age*11+o.phase)+.55*shock*bangDir;o.root.position.y+=.11*Math.abs(walk)}
 o.model.position.y=-pivot+.055*(1-up)
 let lift=attack&&o.zone==='头'?Math.max(0,1-age/1.8):0
 pose(b.Spine,rx(lean));pose(b.Head,new Q().setFromEuler(new T.Euler(roof&&watch?-.93:.11+shock*.4,panic?1.09*Math.sin(t*5):watch?.4*Math.sin(time*6):0,lift*Math.sin(time*23)*.6)))
@@ -330,6 +330,60 @@ best={o,zone,loc:v,point:hit.point,distance:hit.distance}}
 return best}
 function burst(pt,col){
 for(let i=0;i<19;i++){let m=mesh(S,foliage,...pt.toArray(),.024,.026,.026,i%2?col:gold);m.castShadow=false;sparks.push({m,v:new V(rand()*5-2.5,rand()*3.5,rand()*5-2.5),end:time+.22+rand()*.35})}}
+let bangAt=-3,landAt=-3,heavyBang=false,epicenter=new V(),bangDir=1,boomHue='#ffcc52',activeFX=false
+const fx=document.createElement('canvas'),brush=fx.getContext('2d'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches
+fx.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1'
+document.body.append(fx)
+let overlay=document.createElement('style')
+overlay.textContent='button,body>div{z-index:2}';document.head.append(overlay)
+const streaks=Array.from({length:56},(_,i)=>[i*2.4,rand()*.7+.3,rand()*.95+.05])
+function blast(pt,big,zone){
+bangAt=time;heavyBang=big;bangDir=combo%2?1:-1
+epicenter.copy(pt).project(C)
+boomHue=big?'#ff872c':'#ffcc52'
+freeze=time+(big?.146:.104)
+if(ac&&!quiet){
+let t=ac.currentTime,b=ac.createBuffer(1,Math.ceil(.155*ac.sampleRate),ac.sampleRate),a=b.getChannelData(0)
+for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)**4
+let source=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain()
+source.buffer=b;filter.type='lowpass';filter.frequency.setValueAtTime(3800,t);filter.frequency.exponentialRampToValueAtTime(126,t+.118)
+gain.gain.value=big?.77:.56;source.connect(filter);filter.connect(gain);gain.connect(out);source.start()
+tone(199,.38,.31,'sine',42,.035)
+tone(116,.16,.34,'triangle',875,.127,.011,66)
+if(big){tone(164,.24,.41,'triangle',55,.154);tone(800,.11,.47,'sine',121,.28,.02,41)}}
+if(navigator.vibrate)navigator.vibrate(big?[58,29,63]:[32,18,26])}
+function frameKick(){
+let d=time-bangAt,l=time-landAt,big=heavyBang,power=big?1.25:.91
+if(d>=.53&&l>=.32){if(activeFX){brush.clearRect(0,0,fx.width,fx.height);activeFX=false}return}
+let scale=Math.min(devicePixelRatio,1.6),w=innerWidth,h=innerHeight,m=Math.min(w,h)
+if(fx.width!==Math.floor(w*scale)||fx.height!==Math.floor(h*scale)){fx.width=w*scale;fx.height=h*scale}
+brush.setTransform(scale,0,0,scale,0,0);brush.clearRect(0,0,w,h);activeFX=true
+if(!calm){
+C.position.y+=.065*Math.sin(l*57)*Math.max(0,1-l/.32)**2
+if(d<.53){
+let k=Math.max(0,1-d/.49)**2*power
+C.rotation.z+=k*bangDir*.084*Math.sin(36*d)
+C.rotation.x+=k*.079*Math.sin(27*d)
+C.translateX(k*.078*Math.sin(47*d))
+C.fov+=k*(-7+14*Math.sin(19*d));C.updateProjectionMatrix()}}
+if(d>=.53)return
+let f=d/.53,x=w*T.MathUtils.clamp(.5+.5*epicenter.x,.12,.88),y=h*T.MathUtils.clamp(.5-.5*epicenter.y,.14,.86)
+brush.save();brush.translate(x,y)
+brush.globalAlpha=(1-f)**2*(calm?.35:1)
+for(let [a,r,b] of streaks){
+brush.save();brush.rotate(a);let dist=m*(.04+f*.7)*(.55+b)*power
+brush.fillStyle=b>.48?boomHue:'#fff8c0'
+brush.beginPath();brush.moveTo(dist,0);brush.lineTo(dist+m*.15*r,-3*r);brush.lineTo(dist+m*.33*r,0);brush.lineTo(dist+m*.15*r,3*r);brush.fill()
+if(!calm&&b>.25){
+let far=.94/Math.max(Math.abs(Math.cos(a))/(Math.cos(a)>0?w-x:x),Math.abs(Math.sin(a))/(Math.sin(a)>0?h-y:y))
+brush.beginPath();brush.moveTo(far*(.47+.34*r+f*.18),0);brush.lineTo(far*1.2,-8*r);brush.lineTo(far*1.2,6*r);brush.fill()}
+brush.restore()}
+for(let i=0;i<3;i++){
+let k=Math.max(0,f-i*.087);if(!k)continue
+brush.lineWidth=1+6*(1-k)**3;brush.strokeStyle=i%2?boomHue:'#fffce2'
+brush.beginPath();brush.ellipse(0,0,m*(.05+.6*k**.65)*power,m*(.05+.45*k**.65)*power,-.27,0,2*pi);brush.stroke()}
+brush.restore()}
+
 function impact(hit,dir,heavy,food=false,kind=weapon){
 let {o,zone,loc,point:pt}=hit
 o.zone=zone;alertCrowd(o,'poke')
@@ -341,7 +395,7 @@ if(head){lastHead=time;smokePos.copy(pt)}if(flying){
 let v=new V(dir.x,0,dir.z).normalize();o.fly={v,height:head?3.35:2.47,landed:false};o.end=time+7.4
 gong(head?128:171,.17);tone(63,.55,.64,'sine',26);tone(192,.145,1.12,'triangle',931,.091)
 freeze=time+.112}
-burst(pt,food?red:bronze)
+blast(pt,flying,zone);burst(pt,food?red:bronze)
 let text=!heavy&&!food&&!count&&kind==='香'&&!head?'空手戳！':head?'爆头！':heavy?(food?'供果暴击！':'一掌起飞！'):({手:'缩手！',身:'',臀:'烫屁股！',腿:'腿软了！'})[zone]
 mark.textContent=!text?"":text+(combo>1?' ×'+combo:'')
 say(food?'谁拿供果砸我？！':head?'脑瓜子嗡嗡的…':heavy?'我怎么上天了？！':'功德 −5')
@@ -455,7 +509,7 @@ else if(f){b='偷走';secondary=()=>{f.visible=false;bag.push(f);alertCrowd(null
 else if(dist(0,-3.6)<2.25){a=count?'上香':'取香';primary=()=>{if(count){count--;karma+=10;incense(pot,rand()-.5,1.34,rand()-.5);gong(587);say('功德 +10')}else count=3}}
 else if(p){
 if(p.st.visible){b='抢香';secondary=()=>{p.st.visible=false;p.lost=true;count++;punch=time;alertCrowd(p,'steal');say('香 +1，失主追来了！')}}
-if(z>p.g.position.z+.25&&(count||weapon==='蜡烛')&&weapon!=='木槌'&&weapon!=='木鱼'){a='烫屁股';primary=()=>{punch=time;alertCrowd(p,'burn');p.zone='臀';yell();p.burns[p.burnN++%5].set(46,513,-85,48);say('哎哟！谁烫我？！快跑！')}}}
+if(z>p.g.position.z+.25&&(count||weapon==='蜡烛')&&weapon!=='木槌'&&weapon!=='木鱼'){a='烫屁股';primary=()=>{punch=time;alertCrowd(p,'burn');p.zone='臀';blast(point(p.bones.Hips),false,'臀');yell();p.burns[p.burnN++%5].set(46,513,-85,48);say('哎哟！谁烫我？！快跑！')}}}
 if(!roof&&waxPick&&!inventory.includes('蜡烛')){a='拿蜡烛';primary=()=>{waxPick.visible=false;equip('蜡烛')}}
 if(act.textContent!==a)act.textContent=a;if(alt.textContent!==b)alt.textContent=b}
 function free(a,b){return (stolenFish||Math.hypot(a-block.position.x,b-block.position.z)>.58)&&!([-1,1].some(s=>Math.hypot(a-5.68*s,b+6.5)<.82))&&Math.abs(a)<14.35&&Math.abs(b)<14.35&&Math.hypot(a,b+10)>4.28&&Math.hypot(a,b+3.6)>1&&!(Math.abs(b+4)<.88&&Math.abs(Math.abs(a)-3)<2)&&!people.some(o=>Math.hypot(o.g.position.x-a,o.g.position.z-b)<Math.min(.56,dist(o.g.position.x,o.g.position.z)))&&!(Math.abs(Math.abs(a)-11)<.55&&Math.abs(b-Math.round(b/10)*10)<.55)}
@@ -472,7 +526,7 @@ hand.rotation.set(.28-1.59*swipe,.43,-.1-.29*swipe)
 sticks.visible=count>0;sticks.children.forEach((o,i)=>o.visible=i<count)
 C.rotation.z=Math.sin(since*78)*force*.067;C.rotation.x+=force*.093*Math.cos(since*43);C.position.y+=.04*force*Math.sin(since*90)
 let fov=69-6*force;if(C.fov!==fov){C.fov=fov;C.updateProjectionMatrix()}
-mark.style.opacity=Math.max(0,1-since/.62);mark.style.transform='translate(-50%,'+(-30-since*100)+'%) rotate(-12deg) scale('+(1+force*.7)+')'
+frameKick();mark.style.opacity=Math.max(0,1-since/.62);mark.style.transform='translate(-50%,'+(-30-since*100)+'%) rotate(-12deg) scale('+(1+force*.7)+')'
 if(time>freeze)for(let o of people){
 let pos=o.g.position,t=time-o.at,d=dist(pos.x,pos.z)
 if(o.bubble)o.bubble.visible=time<o.bye
@@ -489,7 +543,7 @@ if(attack&&o.fly&&t<1.65){
 speed=0;let f=o.fly
 if(t<1.35){let next=pos.clone().addScaledVector(f.v,dt*(t<.94?7.15:3.65*(1.35-t)/.41))
 if(Math.abs(next.x)<13.95&&Math.abs(next.z)<13.95&&Math.hypot(next.x,next.z+10)>4.14)pos.copy(next)}
-if(t>.94&&!f.landed){f.landed=true;if(o.why!=='wave'){tone(112,.41,.31,'sine',31);burst(pos,wood)}}
+if(t>.94&&!f.landed){f.landed=true;if(o.why!=='wave'){landAt=time;tone(112,.54,.46,'sine',31);tone(188,.17,.23,'triangle',64,.16);burst(pos,wood)}}
 if(o.bubble)o.bubble.position.y=o.root.position.y+1.15
 }else if(o.bubble)o.bubble.position.y=1.94
 let angle=active?Math.atan2(-dx,-dz):o.drums?pi:0
